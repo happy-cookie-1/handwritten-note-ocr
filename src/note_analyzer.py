@@ -24,7 +24,12 @@ def note_analysis(text):
                     "Return only a JSON object with these fields: "
                     "'title': a short title, "
                     "'subject': the subject, or 'Uncertain' if unclear, "
-                    "'keywords': a list of 3–5 relevant keywords. "
+                    "'keywords': a list of 3–5 relevant keywords, "
+                    "'cleaned_text': the complete note with corrected grammar, "
+                    "punctuation and spacing. Join OCR line breaks within sentences. "
+                    "Preserve the original language, meaning, names, numbers, units "
+                    "and formulas. Keep uncertain words as written. Make minimal "
+                    "edits and include the full note without summarizing it. "
                     "Do not add information unsupported by the note."
                     "Choose a title that represents the whole note, rather than "
                     "a single example or the final paragraph. "
@@ -39,7 +44,18 @@ def note_analysis(text):
         options={"temperature": 0},
     )
 
-    return json.loads(response.message.content)
+    analysis = json.loads(response.message.content)
+    if not isinstance(analysis, dict):
+        raise ValueError("Qwen returned an invalid analysis.")
+    for field in ("title", "subject", "cleaned_text"):
+        if not isinstance(analysis.get(field), str) or not analysis[field].strip():
+            raise ValueError(f"Qwen returned an invalid {field}.")
+    keywords = analysis.get("keywords")
+    if not isinstance(keywords, list) or not all(
+        isinstance(keyword, str) for keyword in keywords
+    ):
+        raise ValueError("Qwen returned invalid keywords.")
+    return analysis
 
 
 def main():
@@ -67,6 +83,7 @@ def main():
         print(error)
         return
 
+    print("Cleaned text:", analysis["cleaned_text"])
     print("Title:", analysis["title"])
     print("Subject:", analysis["subject"])
     print("Keywords:", ", ".join(analysis["keywords"]))
