@@ -54,7 +54,7 @@ def main():
     output_path.write_text(raw_output, encoding="utf-8")
 
     try:
-        analysis = note_analysis(page_text)
+        analysis = note_analysis(page_text, image_path=image_path)
     except Exception as error:
         print(f"Qwen processing failed: {error}")
         print(f"Original recognized text saved to: {output_path}")
@@ -68,6 +68,7 @@ def main():
         f"{analysis['cleaned_text']}\n\n"
         + raw_output
     )
+
     # Replace the raw-only file only after the complete output is written.
     temporary_path = output_path.with_suffix(".txt.tmp")
     try:
