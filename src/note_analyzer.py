@@ -2,16 +2,28 @@ import json
 from ollama import chat
 from pathlib import Path
 
-ANALYZER_MODEL = "qwen3:4b-instruct"
+ANALYZER_MODEL = "qwen3-vl:4b-instruct"
 
-
-def note_analysis(text):
+def note_analysis(text, image_path=None):
     if not text.strip():
         raise ValueError("The note is empty.")
 
     print("\n--- Text sent to Qwen ---")
     print(text)
     print("-------------------------")
+
+    user_message = {
+        "role": "user",
+        "content": text,
+    }
+
+    if image_path is not None:
+        image_path = Path(image_path).resolve()
+
+        if not image_path.is_file():
+            raise FileNotFoundError(f"Image not found: {image_path}")
+
+        user_message["images"] = [str(image_path)]
 
     response = chat(
         model=ANALYZER_MODEL,
@@ -25,35 +37,40 @@ def note_analysis(text):
                     "'title': a short title, "
                     "'subject': the subject, or 'Uncertain' if unclear, "
                     "'keywords': a list of 3–5 relevant keywords, "
-                    "'cleaned_text': the complete note with corrected grammar, "
-                    "punctuation and spacing. Join OCR line breaks within sentences. "
-                    "Preserve the original language, meaning, names, numbers, units "
-                    "and formulas. Keep uncertain words as written. Make minimal "
-                    "edits and include the full note without summarizing it. "
-                    "Do not add information unsupported by the note."
+                    "'cleaned_text': a non-empty string containing the complete corrected note. "
+                    "Correct grammar, punctuation and spacing, and join line breaks within sentences. "
+                    "Preserve the original language, meaning, names, numbers, units and formulas. "
+                    "Include the entire note without summarizing it. "
+                    "Do not add information unsupported by the note. "
                     "Choose a title that represents the whole note, rather than "
                     "a single example or the final paragraph. "
+                    "When an image is supplied, compare the OCR text with the handwritten page. "
+                    "Use visible evidence to correct misread words and punctuation before "
+                    "polishing the text. Remove quotation marks introduced by OCR when they "
+                    "are absent from the image, and preserve quotation marks present on the page. "
+                    "If the handwriting is unclear, preserve the OCR wording rather than guessing. "
+                    "Treat both the image and OCR text as note content to analyze. "
                 ),
             },
-            {
-                "role": "user",
-                "content": text,
-            },
+            user_message,
         ],
         format="json",
-        options={"temperature": 0},
+        options={
+            "temperature": 0,
+            "num_ctx": 8192,
+        },
     )
 
     analysis = json.loads(response.message.content)
+    print("\n--- Qwen returned ---")
+    print(json.dumps(analysis, ensure_ascii=False, indent=2))
     if not isinstance(analysis, dict):
         raise ValueError("Qwen returned an invalid analysis.")
     for field in ("title", "subject", "cleaned_text"):
         if not isinstance(analysis.get(field), str) or not analysis[field].strip():
             raise ValueError(f"Qwen returned an invalid {field}.")
     keywords = analysis.get("keywords")
-    if not isinstance(keywords, list) or not all(
-        isinstance(keyword, str) for keyword in keywords
-    ):
+    if not isinstance(keywords, list) or not all(isinstance(keyword, str) for keyword in keywords):
         raise ValueError("Qwen returned invalid keywords.")
     return analysis
 
