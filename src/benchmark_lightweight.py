@@ -24,7 +24,7 @@ def peak_ram_mib():
 
 def main():
     parser = argparse.ArgumentParser(description="Benchmark CPU TrOCR without Qwen.")
-    parser.add_argument("filename", nargs="?", default="s1.png")
+    parser.add_argument("filename", nargs="?", default="full_page_text1.png")
     args = parser.parse_args()
     source = Path(__file__).resolve().parent.parent / "Source"
     image = source / args.filename
