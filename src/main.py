@@ -3,8 +3,6 @@ from PIL import Image, ImageOps
 from transformers import TrOCRProcessor, VisionEncoderDecoderModel
 import torch
 
-from note_analyzer import note_analysis
-
 # Project settings
 MODEL_NAME = "microsoft/trocr-base-handwritten"
 
@@ -35,17 +33,6 @@ def main(IMAGE_PATH, processor, model):
 
     with Image.open(IMAGE_PATH) as image:
         recognized_text = recognize_line(image, processor, model)
-
-    analysis = note_analysis(recognized_text)
-
-    header = (
-        f"Title: {analysis['title']}\n"
-        f"Subject: {analysis['subject']}\n"
-        f"Keywords: {', '.join(analysis['keywords'])}\n"
-        "\n--- Recognized text ---\n\n"
-    )
-
-    output_text = header + recognized_text
 
     print("\n--- Recognized Text ---")
     print(recognized_text)

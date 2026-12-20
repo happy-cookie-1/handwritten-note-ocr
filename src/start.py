@@ -1,66 +1,85 @@
+import argparse
 from pathlib import Path
-from transformers import TrOCRProcessor, VisionEncoderDecoderModel
 
-from line_splitter import split_lines
-from main import MODEL_NAME, recognize_line, main
-from note_analyzer import note_analysis
+from notes import make_note, save_note
 
-def recognize_page(image_path, processor, model):
-    line_images = split_lines(image_path)
+
+def recognize_page(image_path, processor, model, *, boxes=None):
+    from line_splitter import split_lines
+    from main import recognize_line
+
+    line_images = split_lines(image_path, boxes=boxes)
     print(f"Detected {len(line_images)} lines.")
-
     if not line_images:
         return None
-
     recognized_lines = []
-
     for number, line_image in enumerate(line_images, start=1):
         text = recognize_line(line_image, processor, model)
         recognized_lines.append(text)
         print(f"Line {number}: {text}")
-
     return "\n".join(recognized_lines)
 
-def main():
-    source_folder = Path(__file__).resolve().parent.parent / "Source"
 
-    filename = input(
-        "Image filename inside folder Source (e.g. NLS1.png): "
-    ).strip()
-
-    image_path = source_folder / filename
-
-    if not image_path.is_file():
-        print(f"Image not found: {image_path}")
-        return
+def run_trocr(image, boxes):
+    from transformers import TrOCRProcessor, VisionEncoderDecoderModel
+    from main import MODEL_NAME
 
     print("Loading handwriting recognition model...")
     processor = TrOCRProcessor.from_pretrained(MODEL_NAME)
     model = VisionEncoderDecoderModel.from_pretrained(MODEL_NAME)
     model.eval()
+    return recognize_page(image, processor, model, boxes=boxes)
 
-    page_text = recognize_page(image_path, processor, model)
 
-    if page_text is None:
-        print("No text lines detected.")
-        return
+def transcribe(image, mode, output):
+    boxes = []
+    if mode == "direct":
+        from qwen_ocr import recognize_page_qwen
 
-    analysis = note_analysis(page_text)
+        text = recognize_page_qwen(image)
+        output = output / "direct"
+        print(text)
+    else:
+        text = run_trocr(image, boxes)
+    if not text or not text.strip():
+        raise ValueError("No readable text detected.")
 
-    header = (
-        f"Title: {analysis['title']}\n"
-        f"Subject: {analysis['subject']}\n"
-        f"Keywords: {', '.join(analysis['keywords'])}\n"
-        "\n--- Recognized text ---\n\n"
-    )
+    # Persist the original before any optional proofreading request.
+    note = make_note(image, mode, text, boxes)
+    save_note(output, note)
+    if mode == "hybrid":
+        try:
+            from note_analyzer import note_analysis
 
-    output_folder = source_folder.parent / "Output"
-    output_folder.mkdir(parents=True, exist_ok=True)
+            analysis = note_analysis(text, image_path=image)
+        except Exception as error:
+            print(f"Qwen proofreading unavailable. Kept raw OCR. {error}")
+        else:
+            note = make_note(image, mode, text, boxes, analysis)
+            save_note(output, note)
+    print(f"Saved {image.stem}.txt and {image.stem}.json in {output}")
+    return note
 
-    output_path = output_folder / f"{image_path.stem}.txt"
-    output_path.write_text(header + page_text, encoding="utf-8")
 
-    print(f"Text and analysis saved to: {output_path}")
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Transcribe a handwritten page.")
+    parser.add_argument("filename", nargs="?", help="Image filename in Source/")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--mode", choices=("lightweight", "hybrid", "direct"),
+                       default="lightweight", help="Default: lightweight (TrOCR)")
+    modes.add_argument("--hybrid", dest="mode", action="store_const", const="hybrid",
+                       help="Alias for --mode hybrid")
+    args = parser.parse_args(argv)
+    root = Path(__file__).resolve().parent.parent
+    filename = args.filename or input("Image filename inside Source: ").strip()
+    image = root / "Source" / filename
+    if not image.is_file():
+        parser.error(f"Image not found: {image}")
+    try:
+        transcribe(image, args.mode, root / "Output")
+    except (ImportError, OSError, ValueError, RuntimeError) as error:
+        parser.exit(1, f"Transcription failed: {error}\n")
+
 
 if __name__ == "__main__":
     main()
