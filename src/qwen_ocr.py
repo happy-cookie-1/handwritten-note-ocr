@@ -37,7 +37,10 @@ def recognize_page_qwen(image_path):
         },
     )
 
-    return response.message.content.strip()
+    text = response.message.content.strip()
+    if not text or getattr(response, "done_reason", None) == "length":
+        raise RuntimeError("Empty or truncated Qwen transcription.")
+    return text
 
 
 def main():

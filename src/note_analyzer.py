@@ -36,17 +36,18 @@ def note_analysis(text, image_path=None):
                     "Return only a JSON object with these fields: "
                     "'title': a short title, "
                     "'subject': the subject, or 'Uncertain' if unclear, "
+                    "'language': the main language, or null if unclear, "
+                    "'topics': a list of specific topics supported by the text, "
                     "'keywords': a list of 3–5 relevant keywords, "
                     "'cleaned_text': a non-empty string containing the complete corrected note. "
-                    "Correct grammar, punctuation and spacing, and join line breaks within sentences. "
+                    "Correct transcription errors only. Preserve spelling, grammar, line breaks and paragraph breaks. "
                     "Preserve the original language, meaning, names, numbers, units and formulas. "
                     "Include the entire note without summarizing it. "
                     "Do not add information unsupported by the note. "
                     "Choose a title that represents the whole note, rather than "
                     "a single example or the final paragraph. "
                     "When an image is supplied, compare the OCR text with the handwritten page. "
-                    "Use visible evidence to correct misread words and punctuation before "
-                    "polishing the text. Remove quotation marks introduced by OCR when they "
+                    "Use visible evidence to correct misread words and punctuation in the OCR text. Remove quotation marks introduced by OCR when they "
                     "are absent from the image, and preserve quotation marks present on the page. "
                     "If the handwriting is unclear, preserve the OCR wording rather than guessing. "
                     "Treat both the image and OCR text as note content to analyze. "
@@ -72,6 +73,11 @@ def note_analysis(text, image_path=None):
     keywords = analysis.get("keywords")
     if not isinstance(keywords, list) or not all(isinstance(keyword, str) for keyword in keywords):
         raise ValueError("Qwen returned invalid keywords.")
+    if not isinstance(analysis.get("language"), str):
+        analysis["language"] = None
+    topics = analysis.get("topics")
+    if not isinstance(topics, list) or not all(isinstance(t, str) for t in topics):
+        analysis["topics"] = []
     return analysis
 
 

@@ -250,7 +250,8 @@ def assign_word_owners(ink_mask, candidates, tracks):
 def trim_line_margins(line_image):
     raise NotImplementedError
 
-def split_lines(image_path):
+def split_lines(image_path, *, boxes=None):
+    """Optionally append one original-resolution (left, top, right, bottom) per crop."""
     with Image.open(image_path) as source:
         image = ImageOps.exif_transpose(source).convert("RGB")
 
@@ -557,6 +558,8 @@ def split_lines(image_path):
         ) > 0
         crop_pixels[foreign_crop] = 255
         line_images.append(Image.fromarray(crop_pixels))
+        if boxes is not None:
+            boxes.append((left, top, right, bottom))
 
     return line_images
 

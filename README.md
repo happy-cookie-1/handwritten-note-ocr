@@ -23,6 +23,26 @@ Run the default CPU workflow without Ollama.
 
 Enter `full_page_text1.png` at the prompt. TrOCR downloads `microsoft/trocr-base-handwritten` on the first run. The program prints each line and saves the transcription to `Output/full_page_text1.txt`. Put additional images in `Source/`.
 
+### Choose a mode and read the output
+
+You can also pass a filename directly. The last two commands require the optional setup below.
+
+```powershell
+.\.venv\Scripts\python.exe src/start.py full_page_text1.png --mode lightweight
+.\.venv\Scripts\python.exe src/start.py full_page_text1.png --mode hybrid
+.\.venv\Scripts\python.exe src/start.py full_page_text1.png --mode direct
+```
+
+| Mode | Recognizer | Output folder |
+|---|---|---|
+| Lightweight (default) | TrOCR on each line | `Output/` |
+| Hybrid (also `--hybrid`) | TrOCR followed by Qwen proofreading | `Output/` |
+| Direct | Qwen reads the whole image | `Output/direct/` |
+
+Each run writes a TXT transcription and a UTF-8 JSON note named after the image stem. The JSON keeps `source_image`, `mode`, `original_text` and `paragraphs`. Hybrid mode also requests `title`, `subject`, `topics`, `keywords`, `language` and `cleaned_text`. Missing metadata stays null or an empty list. A hybrid note with a null revision contains only the original OCR result.
+
+I use gaps between detected lines to estimate paragraph breaks on pages with at least three lines. Direct mode uses blank lines returned by Qwen. The paragraph array preserves line breaks within each group. Large handwriting and uneven spacing can mislead the estimate. CER uses the original and proofread strings independently of paragraph grouping.
+
 ## Optional AI-assisted proofreading
 
 In hybrid mode, Qwen3-VL checks the TrOCR transcription against the original image. The output file includes a title, subject, keywords, a suggested revision and the original text. Check the revision against the photo, especially spelling and line breaks. If Qwen fails, the original transcription is still saved.
@@ -66,7 +86,7 @@ Run `src/line_splitter.py` with the same Python interpreter and enter the image 
 
 ## Evaluation
 
-Run `src/page_cer.py` after transcribing either included page. It compares available raw and proofread outputs against the references in `docs/evaluation/` and saves a timestamped JSONL report in `Output/`. Add `--live` to include a fresh direct Qwen transcription for each matched page.
+Run `src/page_cer.py` after transcribing either included page. It compares available raw, proofread and saved direct outputs against the references in `docs/evaluation/` and saves a timestamped JSONL report in `Output/`. Add `--live` to include a fresh direct Qwen transcription for each matched page.
 
 Run `src/evaluation.py` to compare predictions against reference text. Strict character error rate (CER) divides the number of insertions, deletions and substitutions by the reference length. Normalized CER first lowercases the text, removes ASCII punctuation and collapses whitespace. The script skips missing single-line samples and evaluates the two included handwritten pages separately. The script uses the original reference strings embedded in `src/evaluation.py`. The table below uses the later photo-checked transcriptions in `docs/evaluation/`. Differences such as the capital-letter lines on page 2 affect the scores.
 
@@ -82,6 +102,10 @@ Scores below use the saved predictions from the 23 November local run. The two p
 | Page 2 | 12 | 15.04% | 0.27% |
 
 The same run reported mean CER across eight single-line samples of 10.86% strict and 3.57% normalized. Seven of eight matched after normalization.
+
+## Local checks
+
+With the base dependencies installed, run `python -m unittest discover -s tests -v` from the repository root. Tests use the two sample photos for segmentation and simulate model responses. No model downloads are required.
 
 ## Acknowledgments
 

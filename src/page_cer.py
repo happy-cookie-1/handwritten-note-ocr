@@ -41,7 +41,8 @@ def main():
     folder = args.root / "Output"
     refs = sorted((args.root / "docs" / "evaluation").glob("*.reference.txt"))
     pairs = [(p.name.removesuffix(".reference.txt"), p) for p in refs]
-    pairs = [(name, p) for name, p in pairs if (folder / (name + ".txt")).is_file()]
+    pairs = [(name, p) for name, p in pairs
+             if any((d / (name + ".txt")).is_file() for d in (folder, folder / "direct"))]
     if not pairs:
         parser.error("Run src/start.py on full_page_text1.png or full_page_text2.png first.")
     report = folder / ("page_cer_" + datetime.now().strftime("%Y%m%d_%H%M%S_%f") + ".jsonl")
@@ -53,7 +54,11 @@ def main():
             ref = path.read_text(encoding="utf-8-sig").strip()
             if not normalize(ref):
                 raise ValueError(f"Empty normalized reference: {path}")
-            predictions = saved(args.root / "Output" / (name + ".txt"))
+            raw = folder / (name + ".txt")
+            direct = folder / "direct" / (name + ".txt")
+            predictions = saved(raw) if raw.is_file() else {}
+            if direct.is_file():
+                predictions["direct"] = saved(direct)["raw"]
             elapsed = None
             if args.live:
                 start = perf_counter()
@@ -65,7 +70,7 @@ def main():
                     raise ValueError(f"Empty prediction: {name} {mode}")
                 strict = distance(ref, pred) / len(ref)
                 norm = distance(normalize(ref), normalize(pred)) / len(normalize(ref))
-                seconds = elapsed if mode not in ("raw", "cleanup") else None
+                seconds = elapsed if args.live and mode == qwen_ocr.OCR_MODEL else None
                 record = dict(page=name, mode=mode, strict_cer=strict, normalized_cer=norm,
                               seconds=seconds, reference=ref, prediction=pred)
                 print(json.dumps(record, ensure_ascii=False), file=out, flush=True)
